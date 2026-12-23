@@ -1,0 +1,20 @@
+services:
+  mongodb:
+    image: mongo:7
+    container_name: library-mongodb
+    ports:
+      - "27017:27017"
+    volumes:
+      - library-data:/data/db
+
+  app:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_MONGODB_URI: mongodb://mongodb:27017/library
+    depends_on:
+      - mongodb
+
+volumes:
+  library-data:
