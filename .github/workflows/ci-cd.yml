@@ -10,7 +10,10 @@ on:
       - main
 
 jobs:
-  build-test-push:
+
+  # 1. Build the Spring Boot application and run tests
+  build-and-test:
+    name: Build and Test
     runs-on: ubuntu-latest
 
     steps:
@@ -29,27 +32,39 @@ jobs:
           chmod +x mvnw
           ./mvnw -B clean verify
 
+
+  # 2. Build Docker image and push it to Docker Hub
+  docker-build-and-push:
+    name: Build and Push Docker Image
+    needs: build-and-test
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
       - name: Set up Docker Buildx
-        if: github.event_name == 'push'
         uses: docker/setup-buildx-action@v3
 
       - name: Login to Docker Hub
-        if: github.event_name == 'push'
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Build and push Docker image
-        if: github.event_name == 'push'
         uses: docker/build-push-action@v6
         with:
           context: .
           push: true
           tags: ${{ secrets.DOCKERHUB_USERNAME }}/librarymanagement:latest
 
+
+  # 3. Deploy the latest Docker image to AWS EC2
   deploy-to-ec2:
-    needs: build-test-push
+    name: Deploy to AWS EC2
+    needs: docker-build-and-push
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
 
@@ -62,19 +77,32 @@ jobs:
         with:
           ssh-private-key: ${{ secrets.EC2_SSH_KEY }}
 
+      - name: Validate EC2 secrets
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USERNAME: ${{ secrets.EC2_USERNAME }}
+        run: |
+          test -n "$EC2_HOST" || (echo "EC2_HOST secret is empty" && exit 1)
+          test -n "$EC2_USERNAME" || (echo "EC2_USERNAME secret is empty" && exit 1)
+
       - name: Add EC2 to known hosts
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
         run: |
           mkdir -p ~/.ssh
-          ssh-keyscan -H ${{ secrets.EC2_HOST }} >> ~/.ssh/known_hosts
+          ssh-keyscan -H "$EC2_HOST" >> ~/.ssh/known_hosts
 
       - name: Copy production Compose file to EC2
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USERNAME: ${{ secrets.EC2_USERNAME }}
         run: |
-          scp docker-compose.prod.yml \
-          ${{ secrets.EC2_USERNAME }}@${{ secrets.EC2_HOST }}:~/LibraryManagement/
+          scp -o StrictHostKeyChecking=yes docker-compose.prod.yml "${EC2_USERNAME}@${EC2_HOST}:/home/${EC2_USERNAME}/LibraryManagement/docker-compose.prod.yml"
 
       - name: Deploy application on EC2
         env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USERNAME: ${{ secrets.EC2_USERNAME }}
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
         run: |
-          ssh ${{ secrets.EC2_USERNAME }}@${{ secrets.EC2_HOST }} \
-          "cd ~/LibraryManagement && DOCKERHUB_USERNAME=$DOCKERHUB_USERNAME docker compose -p librarymanagement -f docker-compose.prod.yml up -d --pull always"
+          ssh "${EC2_USERNAME}@${EC2_HOST}" "cd /home/${EC2_USERNAME}/LibraryManagement && export DOCKERHUB_USERNAME='${DOCKERHUB_USERNAME}' && docker compose -p librarymanagement -f docker-compose.prod.yml up -d --pull always"
