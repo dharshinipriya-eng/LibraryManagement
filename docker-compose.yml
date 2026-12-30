@@ -1,20 +1,22 @@
 services:
   mongodb:
-    image: mongo:7
-    container_name: library-mongodb
-    ports:
-      - "27017:27017"
+    image: mongo:7.0
     volumes:
-      - library-data:/data/db
+      - mongo-data:/data/db
 
   app:
     build: .
+    image: library-management:1.0
     ports:
       - "8080:8080"
     environment:
-      SPRING_MONGODB_URI: mongodb://mongodb:27017/library
+      SPRING_MONGODB_URI: mongodb://mongodb:27017/bookmanagement
+      JWT_SECRET: ${JWT_SECRET}
+      LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_WEB: DEBUG
+      LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_SECURITY: DEBUG
+
     depends_on:
       - mongodb
 
 volumes:
-  library-data:
+  mongo-data:

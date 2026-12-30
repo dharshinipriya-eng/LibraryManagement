@@ -1,13 +1,12 @@
-name: Library CI
+name: CI
 
 on:
   push:
-    branches: [main]
+  pull_request:
 
 jobs:
-  test:
+  build:
     runs-on: ubuntu-latest
-
     steps:
       - uses: actions/checkout@v4
 
@@ -15,6 +14,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: maven
 
       - name: Run tests
-        run: mvn -B verify
+        run: mvn -B clean verify
+
+      - name: Build Docker image
+        run: docker build -t library-management .

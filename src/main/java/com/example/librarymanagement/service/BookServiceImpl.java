@@ -13,6 +13,42 @@ import java.util.List;
 public class BookServiceImpl implements BookService{
     @Autowired
     BookRepository bookRepository;
+
+    @Override
+    public List<Book> getAllBooks() {
+        return bookRepository.findAll();
+    }
+
+    @Override
+    public Book getBookByID(String id) {
+        return bookRepository.findById(id).orElseThrow(()->new RuntimeException("Id not exists"));
+    }
+
+    @Override
+    public Book update(String id, Book book) {
+       Book newBook=bookRepository.findById(id).orElseThrow(()->new RuntimeException("Id not Exists"));
+       newBook.setAuthor(book.getAuthor());
+       newBook.setTitle(book.getTitle());
+       newBook.setBorrowedBy(book.getBorrowedBy());
+       return bookRepository.save(newBook);
+    }
+
+    @Override
+    public String delete(String id) {
+        Book book = getBookByID(id);
+
+        if (book.getBorrowedBy() != null
+                && !book.getBorrowedBy().isBlank()) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Cannot delete a borrowed book"
+            );
+        }
+
+        bookRepository.delete(book);
+        return "Book deleted Successfully";
+    }
+
     @Override
     public List<Book> search(String title) {
         return bookRepository.findByTitleContainingIgnoreCase(title);
